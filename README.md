@@ -1,15 +1,84 @@
 # Clipper
 
-Clipboard history for macOS, built to behave like a clipboard manager with pinboards, Paste Stack and an MCP server.
+A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP server, written in Swift 6.
+
+## Screenshots
+
+<!-- TODO: add screenshots. `.build/debug/Clipper --snapshot <dir>` renders every screen to PNG. -->
+
+## Features
+
+- Clipboard history in a menu-bar shelf (opens with Shift-Command-V), stored on disk with owner-only file permissions.
+- Pinboards for organising clips.
+- Paste Stack: an ordered first-in, first-out queue of clips pasted one after another.
+- Secret detection: clips that look like credentials are flagged and kept out of MCP responses and sync (see Security).
+- Optional on-device language-model check for ambiguous clips, via Apple's FoundationModels framework, when available.
+- AppleScript support through `Resources/Clipper.sdef` (latest clip, clip at index, clip count, add clip, create pinboard).
+- MCP server so AI tools can search and manage clips (see MCP below).
+- Sync through a `SyncTransport` protocol with last-writer-wins merging. The CloudKit transport only works in a signed
+  build that has an iCloud container entitlement; unsigned local builds do not sync.
+- `--selftest` (headless end-to-end checks on a private pasteboard) and `--snapshot <dir>` (renders every screen to PNG).
+
+## Architecture
+
+| Target | Kind | Role |
+|---|---|---|
+| `DropCore` | library | Clip model, history store, pinboards, Paste Stack, secret detector, HTTP gate, MCP handler, sync logic |
+| `Clipper` | executable | AppKit/SwiftUI app: shelf UI, pasteboard monitor, hotkeys, MCP listener, CloudKit transport, scripting |
+| `clipper-mcp-stdio` | executable | Bridge that lets stdio-only MCP clients talk to the HTTP server |
+| `DropCoreTests` | tests | Unit tests for `DropCore` |
+
+```mermaid
+flowchart LR
+    Client[AI tool] -->|stdio| Bridge[clipper-mcp-stdio]
+    Bridge -->|HTTP POST /mcp| Server
+    Client2[HTTP MCP client] -->|HTTP POST /mcp| Server
+    subgraph App[Clipper app]
+        Server[MCPServer + HTTPGate] --> Handler[MCPHandler]
+        Handler --> Store[(HistoryStore)]
+        UI[Shelf UI + pasteboard monitor] --> Store
+        Store <--> Sync[Sync] --> Transport[SyncTransport]
+    end
+    Transport --> CK[CloudKitTransport]
+```
+
+Logic that does not need AppKit lives in `DropCore` so it can be unit-tested. `Sync` talks to storage only
+through the `SyncTransport` protocol (`push` and `pull(since:)`), which keeps CloudKit out of the tests.
+
+## Security notes
+
+- The MCP server is off until enabled in Settings. It listens on loopback only (`requiredInterfaceType = .loopback`)
+  at `127.0.0.1:47821`.
+- Every request needs `Authorization: Bearer <token>`. Tokens are compared in constant time. The token file is
+  written with `0600` permissions.
+- `HTTPGate` also rejects requests whose `Host` header is not `127.0.0.1`, `localhost` or `[::1]` on the server port,
+  and any `Origin` that is not loopback, as a guard against DNS rebinding and browser-originated requests.
+  It accepts only `POST /mcp`, caps bodies at 1,000,000 bytes and rejects `Transfer-Encoding`.
+- `SecretDetector` is rule-based and local: private-key blocks, AWS key IDs, common API-token prefixes, JWTs,
+  bearer values, `password=`-style assignments, card numbers (checked as card numbers) and long high-entropy tokens.
+  It is heuristic, so it can miss secrets and flag harmless text.
+- Clips flagged as secrets are withheld from MCP search and read results and are not pushed through sync.
+  Unpinned secret clips can be purged after a time limit.
+
+## Requirements
+
+- macOS 14 or later (`platforms: [.macOS(.v14)]`)
+- Swift tools 6.0 (`swift-tools-version:6.0`)
+- The FoundationModels-based check needs an OS and device that provide it; the rest of the app does not.
+
+## Build, run and test
 
 ```sh
 swift build && .build/debug/Clipper          # menu-bar app, ⇧⌘V opens the shelf
-scripts/test.sh                              # unit tests (fails if none ran)
+scripts/test.sh                              # unit tests (fails if none ran); 95 tests at last run
 .build/debug/Clipper --selftest              # headless end-to-end checks
 .build/debug/Clipper --snapshot <dir>        # renders every screen to PNG
 ```
 
+`scripts/test.sh` passes Swift Testing framework paths from the Command Line Tools to `swift test`.
+
 ## MCP
+
 Settings → "Let AI tools use my clips" starts a loopback-only server at `http://127.0.0.1:47821/mcp`.
 Every request needs `Authorization: Bearer <token>` (copy it from Settings; stored 0600 in
 `~/Library/Application Support/Clipper/mcp-token`). Tools: search, read_item, create_item, update_item,
@@ -22,3 +91,7 @@ For stdio clients:
   "command": "/path/to/.build/debug/clipper-mcp-stdio",
   "env": { "MCP_URL": "http://127.0.0.1:47821/mcp", "MCP_TOKEN": "<token>" } } } }
 ```
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
