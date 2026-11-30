@@ -22,6 +22,9 @@ public struct ClipItem: Codable, Sendable, Equatable, Identifiable {
     public var sensitive: Bool?
     /// True when only the language model (not a hard rule) flagged the clip. Those are hidden but never auto-deleted.
     public var modelFlagged: Bool?
+    /// True while the on-device secret check has not cleared the clip (pending, failed or timed out). The clip stays
+    /// usable on this Mac but is withheld from everything that sends it elsewhere. Nil once cleared or decided.
+    public var awaitingCheck: Bool?
     /// Last change time, used to settle sync conflicts (newest wins). Nil on clips saved before sync existed.
     public var modifiedAt: Date?
     /// A name the user gave the clip (Rename); shown instead of the kind on the card.
@@ -43,6 +46,9 @@ public extension ClipItem {
     /// What a plain-text paste inserts: no formatting, files become their paths.
     var plainText: String? { text }
     var isSecret: Bool { sensitive == true }
+    /// Must not leave the Mac (sync, Handoff, Spotlight, MCP, link preview, scripting): a secret, or still awaiting
+    /// the secret check. A failed or timed-out check leaves the clip withheld (fail closed).
+    var isWithheld: Bool { isSecret || awaitingCheck == true }
     /// Formatting kept from the source app (rtf), not the preview data Clipper adds itself.
     var isRich: Bool { (extras ?? [:]).keys.contains { $0 != "linkTitle" && $0 != "linkImage" } }
     /// Pasting several selected clips at once: their text, one per line, in the order selected. Secrets and

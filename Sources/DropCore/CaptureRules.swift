@@ -26,6 +26,9 @@ public struct CaptureRules: Sendable {
     /// Skip clips other apps mark as passwords (concealed) or as temporary (transient, auto-generated).
     public var ignoreConfidential = true
     public var ignoreTransient = true
+    /// Set when the on-device model will be asked about ambiguous clips: such clips are captured already withheld
+    /// (`awaitingCheck`), so nothing can publish them before the verdict.
+    public var holdAmbiguous = false
 
     public init(ignoredBundleIDs: Set<String> = CaptureRules.defaultIgnored, maxBytes: Int = 20_000_000) {
         self.ignoredBundleIDs = ignoredBundleIDs; self.maxBytes = maxBytes
@@ -78,9 +81,12 @@ public struct CaptureRules: Sendable {
         let text = s.string ?? (s.fileURLs.isEmpty ? nil : s.fileURLs.compactMap { URL(string: $0)?.path }.joined(separator: "\n"))
         let title = (k == .file && !s.fileURLs.isEmpty ? s.fileURLs.compactMap { URL(string: $0)?.lastPathComponent }.joined(separator: ", ") : (text ?? k.rawValue)).split(whereSeparator: \.isNewline).first.map(String.init)?.prefix(120).description ?? k.rawValue
         let kept = s.extras.filter { $0.value.count <= 2_000_000 }
-        return ClipItem(kind: k, title: title, text: text, data: s.data, sourceBundleID: s.sourceBundleID,
-                        checksum: Self.checksum(string: text, data: s.data), createdAt: now,
-                        extras: kept.isEmpty ? nil : kept, fileURLs: s.fileURLs.isEmpty ? nil : s.fileURLs,
-                        sensitive: (k == .text || k == .link) && text.map({ SecretDetector.classify($0) != nil }) == true ? true : nil)
+        let textual = k == .text || k == .link
+        var item = ClipItem(kind: k, title: title, text: text, data: s.data, sourceBundleID: s.sourceBundleID,
+                            checksum: Self.checksum(string: text, data: s.data), createdAt: now,
+                            extras: kept.isEmpty ? nil : kept, fileURLs: s.fileURLs.isEmpty ? nil : s.fileURLs,
+                            sensitive: textual && text.map({ SecretDetector.classify($0) != nil }) == true ? true : nil)
+        if holdAmbiguous, textual, !item.isSecret, text.map(SecretDetector.isAmbiguous) == true { item.awaitingCheck = true }
+        return item
     }
 }

@@ -2,12 +2,12 @@ import AppKit
 import DropCore
 
 /// AppleScript / Shortcuts ("Run AppleScript") commands from Resources/Clipper.sdef.
-/// Secret clips are never returned.
+/// Secret clips, and clips still awaiting the secret check, are never returned.
 @MainActor private func clipperApp() -> App? { NSApp.delegate as? App }
 
 @objc(ClipperLatestClipCommand) final class ClipperLatestClipCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        MainActor.assumeIsolated { clipperApp()?.store.all.first { !$0.isSecret }?.plainText ?? "" }
+        MainActor.assumeIsolated { clipperApp()?.store.all.first { !$0.isWithheld }?.plainText ?? "" }
     }
 }
 
@@ -15,7 +15,7 @@ import DropCore
     override func performDefaultImplementation() -> Any? {
         let n = (directParameter as? Int) ?? 0
         return MainActor.assumeIsolated { () -> String in
-            guard let all = clipperApp()?.store.all, all.indices.contains(n - 1), !all[n - 1].isSecret else { return "" }
+            guard let all = clipperApp()?.store.all, all.indices.contains(n - 1), !all[n - 1].isWithheld else { return "" }
             return all[n - 1].plainText ?? all[n - 1].title
         }
     }
