@@ -43,7 +43,7 @@ flowchart LR
     subgraph App[Clipper app]
         Server[MCPServer + HTTPGate] --> Handler[MCPHandler]
         Handler --> Store[(HistoryStore)]
-        UI[Shelf UI + pasteboard monitor] --> Store
+        UI[Panel UI + pasteboard monitor] --> Store
         Store <--> Sync[Sync] --> Transport[SyncTransport]
     end
     Transport --> CK[CloudKitTransport]
