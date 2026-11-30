@@ -1,3 +1,5 @@
+![CI](https://github.com/roy-elia/clipper/actions/workflows/ci.yml/badge.svg)
+
 # Clipper
 
 A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP server, written in Swift 6.
