@@ -45,28 +45,6 @@ enum Palette {
     static let cardShadow = Color(nsColor: NSColor(name: nil) { ap in
         NSColor.black.withAlphaComponent(ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.40 : 0.18)
     })
-
-    /// Card header fill: the colour, darkened in 4% steps (at most 24%) until white or near-black text reaches 4.5:1.
-    static func headerFill(_ c: Color) -> Color {
-        guard let ns = NSColor(c).usingColorSpace(.sRGB) else { return c }
-        let r = ns.redComponent, g = ns.greenComponent, b = ns.blueComponent
-        var k: CGFloat = 0
-        while k < 0.24, Contrast.bestLabelRatio(red: r * (1 - k), green: g * (1 - k), blue: b * (1 - k)) < 4.5 { k += 0.04 }
-        return Color(.sRGB, red: r * (1 - k), green: g * (1 - k), blue: b * (1 - k))
-    }
-}
-
-/// WCAG relative luminance and contrast, shared by the header fill and its label choice.
-enum Contrast {
-    static func luminance(red: CGFloat, green: CGFloat, blue: CGFloat) -> Double {
-        func lin(_ v: CGFloat) -> Double { let d = Double(v); return d <= 0.03928 ? d / 12.92 : pow((d + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(red) + 0.7152 * lin(green) + 0.0722 * lin(blue)
-    }
-    /// The better of white and the card's near-black ink (`#121212`) on this colour.
-    static func bestLabelRatio(red: CGFloat, green: CGFloat, blue: CGFloat) -> Double {
-        let L = luminance(red: red, green: green, blue: blue)
-        return max(1.05 / (L + 0.05), (L + 0.05) / 0.0575)
-    }
 }
 
 extension View {

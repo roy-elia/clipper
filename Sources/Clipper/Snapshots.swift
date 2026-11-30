@@ -79,17 +79,17 @@ func runSnapshots(into dir: String) -> Int32 {
     for (name, ap, large) in looks {
         func out(_ screen: String) -> URL { URL(fileURLWithPath: dir).appendingPathComponent("\(screen)-\(name).png") }
         m.picks = false; m.board = nil; m.refresh()
-        let a = render(ShelfView(model: m).frame(width: 1400), appearance: ap, large: large, to: out("Shelf")); count += 1
+        let a = render(ShelfView(model: m), appearance: ap, large: large, to: out("Panel")); count += 1
         m.picks = true; m.targetApp = "com.apple.Terminal"; m.refresh()
-        _ = render(ShelfView(model: m).frame(width: 1400), appearance: ap, large: large, to: out("Shelf-Picks")); count += 1
+        _ = render(ShelfView(model: m), appearance: ap, large: large, to: out("Panel-Picks")); count += 1
         m.picks = false; m.board = "Work"; m.refresh()
-        _ = render(ShelfView(model: m).frame(width: 1400), appearance: ap, large: large, to: out("Shelf-Work")); count += 1
+        _ = render(ShelfView(model: m), appearance: ap, large: large, to: out("Panel-Work")); count += 1
         // Filter badge, drop-target tab and naming field: the fills that replaced outlines on glass.
         m.board = nil; m.kind = .text; m.refresh()
-        _ = render(ShelfView(model: m, dropBoard: "Ideas", adding: true).frame(width: 1400), appearance: ap, large: large, to: out("Shelf-States")); count += 1
+        _ = render(ShelfView(model: m, dropBoard: "Ideas", adding: true), appearance: ap, large: large, to: out("Panel-States")); count += 1
         m.kind = nil
         m.board = "Ideas"; m.refresh()
-        _ = render(ShelfView(model: m).frame(width: 1400), appearance: ap, large: large, to: out("Shelf-Empty")); count += 1
+        _ = render(ShelfView(model: m), appearance: ap, large: large, to: out("Panel-Empty")); count += 1
         _ = render(PreviewView(item: item), appearance: ap, large: large, to: out("Preview")); count += 1
         if let t = m.store.all.first(where: { $0.kind == ClipKind.text && !$0.isSecret && !$0.isRich }) { _ = render(PreviewView(item: t, startEditing: true), appearance: ap, large: large, to: out("Preview-Edit")); count += 1 }
         _ = render(StackView(model: m, onPasteNext: {}), appearance: ap, large: large, to: out("Stack")); count += 1
@@ -100,7 +100,7 @@ func runSnapshots(into dir: String) -> Int32 {
         _ = render(OnboardingView(hotkey: .default, onGrant: {}, onFinish: {}), appearance: ap, large: large, to: out("Onboarding")); count += 1
         _ = render(WhatsNewView(version: "0.2.0", onClose: {}), appearance: ap, large: large, to: out("WhatsNew")); count += 1
         _ = render(AboutView(version: "0.2.0", build: "abc123"), appearance: ap, large: large, to: out("About")); count += 1
-        print("rendered \(name) shelf \(Int(a.width))x\(Int(a.height)) pt")
+        print("rendered \(name) panel \(Int(a.width))x\(Int(a.height)) pt")
     }
     print("SNAPSHOTS \(count) -> \(dir)")
     return 0
