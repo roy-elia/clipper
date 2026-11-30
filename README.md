@@ -4,7 +4,14 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
 
 ## Screenshots
 
-<!-- TODO: add screenshots. `.build/debug/Clipper --snapshot <dir>` renders every screen to PNG. -->
+![The clipboard shelf with a hidden secret, rich text, files, an image and code](docs/screenshots/shelf.png)
+
+<p>
+  <img src="docs/screenshots/paste-stack.png" alt="Paste Stack queue" width="45%">
+  <img src="docs/screenshots/ai-tools.png" alt="AI Tools settings with the local MCP address" width="52%">
+</p>
+
+Rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
 
 ## Features
 
