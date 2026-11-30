@@ -4,7 +4,7 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
 
 ## Screenshots
 
-![The clipboard shelf with a hidden secret, rich text, files, an image and code](docs/screenshots/shelf.png)
+<img src="docs/screenshots/panel.png" alt="The clipboard panel: search field, pinboard segmented control and a two-column grid of cards with a hidden secret, rich text, files, an image and code" width="50%">
 
 <p>
   <img src="docs/screenshots/paste-stack.png" alt="Paste Stack queue" width="45%">
@@ -15,7 +15,7 @@ Rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
 
 ## Features
 
-- Clipboard history in a menu-bar shelf (opens with Shift-Command-V), stored on disk with owner-only file permissions.
+- Clipboard history in a compact menu-bar panel with search, pinboard tabs and a card grid (opens with Shift-Command-V), stored on disk with owner-only file permissions.
 - Pinboards for organising clips.
 - Paste Stack: an ordered first-in, first-out queue of clips pasted one after another.
 - Secret detection: clips that look like credentials are flagged and kept out of MCP responses and sync (see Security).
@@ -31,7 +31,7 @@ Rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
 | Target | Kind | Role |
 |---|---|---|
 | `DropCore` | library | Clip model, history store, pinboards, Paste Stack, secret detector, HTTP gate, MCP handler, sync logic |
-| `Clipper` | executable | AppKit/SwiftUI app: shelf UI, pasteboard monitor, hotkeys, MCP listener, CloudKit transport, scripting |
+| `Clipper` | executable | AppKit/SwiftUI app: panel UI, pasteboard monitor, hotkeys, MCP listener, CloudKit transport, scripting |
 | `clipper-mcp-stdio` | executable | Bridge that lets stdio-only MCP clients talk to the HTTP server |
 | `DropCoreTests` | tests | Unit tests for `DropCore` |
 
@@ -43,7 +43,7 @@ flowchart LR
     subgraph App[Clipper app]
         Server[MCPServer + HTTPGate] --> Handler[MCPHandler]
         Handler --> Store[(HistoryStore)]
-        UI[Shelf UI + pasteboard monitor] --> Store
+        UI[Panel UI + pasteboard monitor] --> Store
         Store <--> Sync[Sync] --> Transport[SyncTransport]
     end
     Transport --> CK[CloudKitTransport]
@@ -76,7 +76,7 @@ through the `SyncTransport` protocol (`push` and `pull(since:)`), which keeps Cl
 ## Build, run and test
 
 ```sh
-swift build && .build/debug/Clipper          # menu-bar app, ⇧⌘V opens the shelf
+swift build && .build/debug/Clipper          # menu-bar app, ⇧⌘V opens the panel
 scripts/test.sh                              # unit tests (fails if none ran); 95 tests at last run
 .build/debug/Clipper --selftest              # headless end-to-end checks
 .build/debug/Clipper --snapshot <dir>        # renders every screen to PNG

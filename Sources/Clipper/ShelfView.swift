@@ -156,32 +156,33 @@ struct ShelfView: View {
     @State private var dropBoard: String?
     @FocusState private var boardFieldFocused: Bool
     @FocusState private var searchFocused: Bool
-    @State private var searchHover = false
-    @State private var searchPinned = false
 
     /// The drop target and naming field can be preset so snapshots show those states.
     init(model: ShelfModel, dropBoard: String? = nil, adding: Bool = false) {
         self.model = model; _dropBoard = State(initialValue: dropBoard); _adding = State(initialValue: adding)
     }
 
-    static let cardSize = CGSize(width: 234, height: 234)
-    static let height: CGFloat = 332
+    /// The panel: a fixed-width card grid under a search field, not a full-width strip.
+    static let panelSize = CGSize(width: 580, height: 700)
+    static let columns = 2
+    static let cardHeight: CGFloat = 124
 
     var body: some View {
-        VStack(spacing: 8) {
-            bar
+        VStack(spacing: 10) {
+            searchRow
+            boardBar
             if model.items.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: dropTargeted ? "arrow.down.circle" : emptySymbol).font(.title)
-                    Text(emptyTitle).font(.title2.weight(.semibold))
+                    Text(emptyTitle).font(.title3.weight(.semibold))
                     Text(emptyBody).font(.callout).foregroundStyle(Palette.glassLabel2).multilineTextAlignment(.center).frame(maxWidth: 380)
                 }
                 .foregroundStyle(Palette.glassLabel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 18) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: Self.columns), spacing: 10) {
                             ForEach(Array(model.items.enumerated()), id: \.element.id) { idx, item in
                                 Card(item: item, number: model.modifierHeld && idx < 9 ? idx + 1 : nil,
                                      selected: model.marked.isEmpty ? idx == model.selection : model.marked.contains(item.id),
@@ -200,19 +201,20 @@ struct ShelfView: View {
                                     .contextMenu { menu(for: item) }
                                     .accessibilityIdentifier("shelf.card.\(item.id)")
                             }
-                        }.padding(.vertical, 6).padding(.horizontal, 22)
+                        }.padding(.vertical, 4).padding(.horizontal, 4)
                     }
-                    .onChange(of: model.selection) { if let i = model.selected { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { proxy.scrollTo(i.id) } else { withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { proxy.scrollTo(i.id) } } } }
+                    .onChange(of: model.selection) { if let i = model.selected { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { proxy.scrollTo(i.id) } else { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(i.id) } } } }
                 }
             }
+            statusRow
         }
-        .padding(.top, 10).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
+        .padding(14)
+        .frame(width: Self.panelSize.width, height: Self.panelSize.height)
         .background { ShelfBackdrop() }
         .clipperStyle()
         .overlay {
             if dropTargeted {
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.accent.opacity(0.14))
+                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.accent.opacity(0.14))
                     .overlay {
                         Label("Drop to add to \(model.board ?? "Clipboard")", systemImage: "tray.and.arrow.down")
                             .font(.body.weight(.medium)).foregroundStyle(Palette.onAccent)
@@ -225,7 +227,7 @@ struct ShelfView: View {
         .onKeyPress(phases: .down) { press in handleKey(press) }
         .onAppear { searchFocused = true }
         .onChange(of: model.focusTick) { searchFocused = true }
-        .onChange(of: model.searchTick) { searchPinned = true }
+        .onChange(of: model.searchTick) { searchFocused = true }
         .onChange(of: model.query) { model.refresh() }
         .onChange(of: model.kind) { model.refresh() }
         .onChange(of: model.board) { model.refresh() }
@@ -251,115 +253,122 @@ struct ShelfView: View {
         return model.picks ? "Suggestions appear as you copy and switch apps." : "Copy anything and it lands here, or drop images, files or text on the shelf."
     }
 
-    // MARK: control row
+    // MARK: control rows
 
-    var bar: some View {
-        ZStack {
-            HStack(spacing: 6) {
-                iconButton(model.picks ? "sparkles" : "sparkles", label: "Suggestions", selected: model.picks) {
-                    model.picks.toggle(); if model.picks { model.board = nil }; model.refresh()
-                }.accessibilityIdentifier("shelf.tab.Picks")
-                if model.settings.iCloudSync {
-                    SyncButton(syncing: model.syncing, last: model.lastSynced) { model.onSyncNow?() }
-                }
-                if model.marked.count > 1 {
-                    // A filled capsule: accent text straight on glass is 2.1:1 over a dark desktop.
-                    Text("\(model.marked.count) selected").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onAccent)
-                        .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.accentFill, in: Capsule())
-                        .accessibilityIdentifier("shelf.selectedCount")
-                }
-                Spacer()
-                if !model.stack.isEmpty {
-                    Label("\(model.stack.items.count) in stack", systemImage: "square.stack.3d.up").font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.glassLabel).padding(.horizontal, 10).frame(height: 24).background(.quaternary, in: Capsule())
-                }
-                Text(model.items.count == 1 ? "1 clip" : "\(model.items.count) clips").font(.subheadline.weight(.medium)).foregroundStyle(Palette.glassLabel2)
-                    .accessibilityIdentifier("shelf.count")
-                iconButton("trash", label: "Clear history") { model.onClear?() }.accessibilityIdentifier("shelf.clear")
-                moreMenu
-            }
-            HStack(spacing: 6) {
-                searchField
-                iconButton("line.3.horizontal.decrease", label: "Filter", selected: filterCount > 0) { filtering.toggle() }
-                    .overlay(alignment: .topTrailing) {
-                        if filterCount > 0 {
-                            // Ink, not accent: it stands apart from the selected (accent) button without a keyline drawn on glass.
-                            Text("\(filterCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkOn)
-                                .frame(minWidth: 14, minHeight: 14).background(Palette.ink, in: Capsule()).offset(x: 3, y: -3)
-                                .allowsHitTesting(false).accessibilityHidden(true)
-                        }
-                    }
-                    .accessibilityIdentifier("shelf.filter")
-                    .popover(isPresented: $filtering, arrowEdge: .top) { FilterPopover(model: model) }
-                tab("Clipboard", nil, symbol: "clock.arrow.circlepath")
-                ForEach(model.boards, id: \.self) { b in
-                    tab(b, b, dot: model.boardColor(b), targeted: dropBoard == b)
-                        .onDrop(of: [.clipperClip], isTargeted: Binding(get: { dropBoard == b }, set: { dropBoard = $0 ? b : (dropBoard == b ? nil : dropBoard) })) { providers in
-                            pinDropped(providers, to: b)
-                        }
-                        .contextMenu {
-                        Button("Edit Pinboard…") { model.onEditBoard?(b) }
-                        Button("Rename…") { model.onRenameBoard?(b) }
-                        Menu("Colour") {
-                            ForEach(HistoryStore.boardPalette, id: \.self) { hex in
-                                Toggle(isOn: Binding(get: { model.store.boardColor(b) == hex },
-                                                     set: { _ in model.store.setBoardColor(b, hex); model.refresh() })) {
-                                    Label { Text(colorName(hex)) } icon: { Image(nsImage: Self.menuDot(hex)) }
-                                }
-                            }
-                        }
-                        Divider()
-                        Button("Delete Pinboard", role: .destructive) { model.deleteBoard(b) }
+    /// Search is always open at the top; filters and Suggestions sit beside it.
+    var searchRow: some View {
+        HStack(spacing: 8) {
+            searchField
+            iconButton("sparkles", label: "Suggestions", selected: model.picks) {
+                model.picks.toggle(); if model.picks { model.board = nil }; model.refresh()
+            }.accessibilityIdentifier("shelf.tab.Picks")
+            iconButton("line.3.horizontal.decrease", label: "Filter", selected: filterCount > 0) { filtering.toggle() }
+                .overlay(alignment: .topTrailing) {
+                    if filterCount > 0 {
+                        // Ink, not accent: it stands apart from the selected (accent) button without a keyline drawn on glass.
+                        Text("\(filterCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkOn)
+                            .frame(minWidth: 14, minHeight: 14).background(Palette.ink, in: Capsule()).offset(x: 3, y: -3)
+                            .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                if adding {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color(hex: HistoryStore.boardPalette[model.boards.count % HistoryStore.boardPalette.count]) ?? .red).frame(width: 9, height: 9)
-                        TextField("Pinboard name", text: $newBoard).textFieldStyle(.plain).frame(width: 120)
-                            .focused($boardFieldFocused)
-                            .accessibilityIdentifier("shelf.newBoardField")
-                            .onSubmit { model.addBoard(newBoard); newBoard = ""; adding = false }
-                            .onExitCommand { newBoard = ""; adding = false }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.quaternary, in: Capsule())
-                    .onAppear {
-                        model.finishNamingBoard = { create in if create { model.addBoard(newBoard) }; newBoard = ""; adding = false }
-                        model.namingBoard = true; searchFocused = false; DispatchQueue.main.async { boardFieldFocused = true }
-                    }
-                    .onDisappear { model.namingBoard = false; model.finishNamingBoard = nil; searchFocused = true }
-                } else {
-                    iconButton("plus", label: "New pinboard") { adding = true }.accessibilityIdentifier("shelf.addBoard")
-                }
-            }
+                .accessibilityIdentifier("shelf.filter")
+                .popover(isPresented: $filtering, arrowEdge: .bottom) { FilterPopover(model: model) }
         }
-        .padding(.horizontal, 16).frame(height: 44)
     }
 
-    /// A magnifier that widens into a field on hover or click, and stays open while it holds text. The field keeps
-    /// keyboard focus while collapsed, so typing on an open shelf still searches (and opens it).
     /// How many filters (type, app, date) are hiding clips.
     var filterCount: Int { [model.kind != nil, model.app != nil, model.dateRange != nil].filter { $0 }.count }
 
     var searchField: some View {
-        let open = searchHover || searchPinned || !model.query.isEmpty
-        return HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").foregroundStyle(open ? Palette.glassLabel2 : Palette.glassLabel)
-            TextField("Search", text: $model.query)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.glassLabel2)
+            TextField("Search clips", text: $model.query)
                 .textFieldStyle(.plain).focused($searchFocused)
                 .onSubmit { model.pickSelected(plain: false) }
                 .accessibilityIdentifier("shelf.search")
-                .frame(width: open ? nil : 0).opacity(open ? 1 : 0)
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.glassLabel2) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
         }
-        .padding(.horizontal, open ? 10 : 6)
-        .frame(width: open ? 200 : 28, height: 28)
-        .background(open ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
-        .contentShape(Capsule())
-        .onHover { searchHover = $0; if !$0 && model.query.isEmpty { searchPinned = false } }
-        .onTapGesture { searchPinned = true; searchFocused = true }
-        .onChange(of: model.query) { if model.query.isEmpty && !searchHover { searchPinned = false } }
-        .help("Search clips")
-        .animation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.18), value: open)
+        .padding(.horizontal, 10).frame(height: 30)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// Clipboard and pinboards as one segmented control with labels and symbols; a board's colour is a small accent on its glyph.
+    var boardBar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    segment("Clipboard", nil, symbol: "clock.arrow.circlepath")
+                    ForEach(model.boards, id: \.self) { b in
+                        segment(b, b, symbol: "folder", accent: model.boardColor(b), targeted: dropBoard == b)
+                            .onDrop(of: [.clipperClip], isTargeted: Binding(get: { dropBoard == b }, set: { dropBoard = $0 ? b : (dropBoard == b ? nil : dropBoard) })) { providers in
+                                pinDropped(providers, to: b)
+                            }
+                            .contextMenu {
+                                Button("Edit Pinboard…") { model.onEditBoard?(b) }
+                                Button("Rename…") { model.onRenameBoard?(b) }
+                                Menu("Colour") {
+                                    ForEach(HistoryStore.boardPalette, id: \.self) { hex in
+                                        Toggle(isOn: Binding(get: { model.store.boardColor(b) == hex },
+                                                             set: { _ in model.store.setBoardColor(b, hex); model.refresh() })) {
+                                            Label { Text(colorName(hex)) } icon: { Image(nsImage: Self.menuDot(hex)) }
+                                        }
+                                    }
+                                }
+                                Divider()
+                                Button("Delete Pinboard", role: .destructive) { model.deleteBoard(b) }
+                            }
+                    }
+                    if adding {
+                        HStack(spacing: 6) {
+                            Image(systemName: "folder.badge.plus")
+                            TextField("Pinboard name", text: $newBoard).textFieldStyle(.plain).frame(width: 110)
+                                .focused($boardFieldFocused)
+                                .accessibilityIdentifier("shelf.newBoardField")
+                                .onSubmit { model.addBoard(newBoard); newBoard = ""; adding = false }
+                                .onExitCommand { newBoard = ""; adding = false }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .onAppear {
+                            model.finishNamingBoard = { create in if create { model.addBoard(newBoard) }; newBoard = ""; adding = false }
+                            model.namingBoard = true; searchFocused = false; DispatchQueue.main.async { boardFieldFocused = true }
+                        }
+                        .onDisappear { model.namingBoard = false; model.finishNamingBoard = nil; searchFocused = true }
+                    }
+                }
+                .padding(2)
+            }
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            iconButton("plus", label: "New pinboard") { adding = true }.accessibilityIdentifier("shelf.addBoard")
+        }
+    }
+
+    /// Counts and housekeeping along the bottom edge.
+    var statusRow: some View {
+        HStack(spacing: 8) {
+            if model.settings.iCloudSync {
+                SyncButton(syncing: model.syncing, last: model.lastSynced) { model.onSyncNow?() }
+            }
+            if model.marked.count > 1 {
+                // A filled capsule: accent text straight on glass is 2.1:1 over a dark desktop.
+                Text("\(model.marked.count) selected").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onAccent)
+                    .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.accentFill, in: Capsule())
+                    .accessibilityIdentifier("shelf.selectedCount")
+            }
+            if !model.stack.isEmpty {
+                Label("\(model.stack.items.count) in stack", systemImage: "square.stack.3d.up").font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.glassLabel).padding(.horizontal, 10).frame(height: 24).background(.quaternary, in: Capsule())
+            }
+            Spacer()
+            Text(model.items.count == 1 ? "1 clip" : "\(model.items.count) clips").font(.subheadline.weight(.medium)).foregroundStyle(Palette.glassLabel2)
+                .accessibilityIdentifier("shelf.count")
+            iconButton("trash", label: "Clear history") { model.onClear?() }.accessibilityIdentifier("shelf.clear")
+            moreMenu
+        }
+        .frame(height: 28)
     }
 
     var moreMenu: some View {
@@ -404,26 +413,28 @@ struct ShelfView: View {
     }
 
     func iconButton(_ symbol: String, label: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 28, height: 28).contentShape(Circle()) }
+        Button(action: action) { Image(systemName: symbol).frame(width: 30, height: 30).contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) }
             .buttonStyle(.plain)
             .foregroundStyle(selected ? Palette.onAccent : Palette.glassLabel)
-            .background(selected ? AnyShapeStyle(Palette.accentFill) : AnyShapeStyle(.clear), in: Circle())
+            .background(selected ? AnyShapeStyle(Palette.accentFill) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .help(label).accessibilityLabel(label)
     }
 
-    /// `targeted` while a card is dragged over it: an accent fill, since outlines don't go on glass.
-    func tab(_ title: String, _ b: String?, symbol: String? = nil, dot: Color? = nil, targeted: Bool = false) -> some View {
+    /// One segment of the board control. `targeted` while a card is dragged over it: an accent fill.
+    func segment(_ title: String, _ b: String?, symbol: String, accent: Color? = nil, targeted: Bool = false) -> some View {
         let on = !model.picks && model.board == b
         return Button { model.picks = false; model.board = b; model.refresh() } label: {
-            HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol) }
-                if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
-                Text(title)
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(targeted ? AnyShapeStyle(Palette.onAccent) : accent.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+                Text(title).lineLimit(1)
             }
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, 10).padding(.vertical, 5)
             .foregroundStyle(targeted ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
-            .background(targeted ? AnyShapeStyle(Palette.accentFill) : on ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: Capsule())
-            .contentShape(Capsule())
+            .background {
+                if targeted { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.accentFill) }
+                else if on { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)).shadow(color: .black.opacity(0.18), radius: 1, y: 0.5) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain).font(.callout.weight(on ? .semibold : .regular))
         .accessibilityIdentifier("shelf.tab.\(b == nil ? "History" : title)")
@@ -486,6 +497,8 @@ struct ShelfView: View {
         case .rightArrow where p.modifiers.contains(.command): model.cycleBoard(1); return .handled
         case .leftArrow: model.move(-1); return .handled
         case .rightArrow: model.move(1); return .handled
+        case .upArrow: model.move(-Self.columns); return .handled
+        case .downArrow: model.move(Self.columns); return .handled
         case .return: model.pickSelected(plain: p.modifiers.contains(.shift)); return .handled
         case .escape: model.onClose?(); return .handled
         default: return .ignored
@@ -594,9 +607,7 @@ struct FilterPopover: View {
 
     func section(_ t: String) -> some View { Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
 
-    func symbol(_ k: ClipKind) -> String {
-        switch k { case .text: "text.alignleft"; case .link: "link"; case .image: "photo"; case .file: "doc"; case .color: "paintpalette"; default: "questionmark.square" }
-    }
+    func symbol(_ k: ClipKind) -> String { k.glyph }
 
     func chip(_ title: String, symbol: String? = nil, icon: NSImage? = nil, dot: Color? = nil, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -616,8 +627,15 @@ struct FilterPopover: View {
     }
 }
 
-/// A saved clip: a header in the source app's colour with its name or kind, age and an oversized app icon cropped
-/// by the header edge; the content (text fades out, images fill the card); and a centred detail at the bottom.
+extension ClipKind {
+    /// The small type glyph shown in a card's footer and the filter list.
+    var glyph: String {
+        switch self { case .text: "text.alignleft"; case .link: "link"; case .image: "photo"; case .file: "doc"; case .color: "paintpalette"; default: "questionmark.square" }
+    }
+}
+
+/// A saved clip as a neutral card: the content first (text fades out, images and colours fill it), then one muted
+/// footer line with a type glyph, the age, the source app's small icon and a detail (characters, size, files).
 struct Card: View {
     let item: ClipItem
     var number: Int? = nil
@@ -633,61 +651,33 @@ struct Card: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        // Pinned cards take their pinboard's colour; others the source app's. Shaded until its label reaches 4.5:1.
-        let header = Palette.headerFill(boardColor ?? AppInfo.color(item.sourceBundleID))
-        let ink = AppInfo.ink(on: header)
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                header
-                if let b = item.sourceBundleID, let icon = AppInfo.icon(b) {
-                    Image(nsImage: icon).resizable().frame(width: 64, height: 64)
-                        .frame(maxWidth: .infinity, alignment: .trailing).offset(x: 8, y: -6)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        Text(title).font(.headline).lineLimit(1)
-                        if item.pinboard != nil { Image(systemName: "pin.fill").font(.caption2) }
-                    }
-                    Text(Relative.string(from: item.createdAt)).font(.subheadline)
-                }
-                .foregroundStyle(ink).padding(.leading, 14).padding(.top, 8).padding(.trailing, 60)
-            }
-            .frame(height: 48, alignment: .top).clipped()
-            ZStack(alignment: .bottom) {
-                content
-                footer
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Cards are content, not glass: at 62% a busy desktop pulled footer text below 4.5:1.
-            .background(Color(nsColor: .textBackgroundColor).opacity(reduceTransparency || increased ? 1 : 0.9))
+            content.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            footer
         }
-        .frame(width: ShelfView.cardSize.width, height: ShelfView.cardSize.height)
+        .frame(height: ShelfView.cardHeight)
+        // Cards are content, not glass: at 62% a busy desktop pulled footer text below 4.5:1.
+        .background(Color(nsColor: .textBackgroundColor).opacity(reduceTransparency || increased ? 1 : 0.9), in: shape)
         .clipShape(shape)
-        .shadow(color: Palette.cardShadow, radius: 6, y: 2)
-        .padding(4)
+        .overlay { shape.strokeBorder(Color.primary.opacity(increased ? 0.45 : 0.14), lineWidth: 1) }
         .overlay {
-            // A 3 pt ring outside a 1.5 pt keyline (2 pt with Increase Contrast), hugging the card at 20.5 pt corners.
+            // A 2.5 pt accent ring just outside the border.
             if selected {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 20.5, style: .continuous)
-                        .strokeBorder(active ? Palette.accent : Palette.ringInactive, lineWidth: 3)
-                    RoundedRectangle(cornerRadius: 17.5, style: .continuous)
-                        .strokeBorder(Palette.keyline, lineWidth: increased ? 2 : 1.5).padding(3)
-                }
-                .padding(-0.5).allowsHitTesting(false)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(active ? Palette.accent : Palette.ringInactive, lineWidth: 2.5).padding(-3).allowsHitTesting(false)
             }
         }
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .topTrailing) {
             // Marked cards also carry a check, so multi-select doesn't rely on colour alone.
             if marked && !hovering {
                 Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.onAccent)
                     .frame(width: 20, height: 20).background(Palette.accentFill, in: Circle())
                     .overlay(Circle().strokeBorder(Palette.keyline, lineWidth: 1.5))
-                    .offset(x: -2, y: -2).allowsHitTesting(false).accessibilityHidden(true)
+                    .offset(x: 4, y: -4).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .topTrailing) {
             if hovering, let onDelete {
                 Button(action: onDelete) {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
@@ -696,9 +686,10 @@ struct Card: View {
                 }
                 .buttonStyle(.plain).help("Delete this clip (⌘Z to undo)")
                 .accessibilityLabel("Delete clip").accessibilityIdentifier("card.delete")
-                .offset(x: -2, y: -2).transition(.opacity)
+                .offset(x: 4, y: -4).transition(.opacity)
             }
         }
+        .contentShape(shape)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
         .task(id: item.id) { if item.kind == .file { thumb = await FileThumb.image(for: item) } }
         .accessibilityElement(children: .contain)
@@ -708,72 +699,80 @@ struct Card: View {
 
     var increased: Bool { contrast == .increased }
     var title: String { item.customTitle ?? (item.isSecret ? "Secret" : item.kind.rawValue.capitalized) }
-    var fullBleed: Bool { !item.isSecret && (item.kind == .image || item.kind == .color) }
 
-    /// The centred detail line; colour cards show their sRGB values because the hex is already on the swatch.
+    /// The detail line; colour cards show their sRGB values because the hex is already on the swatch.
     var detail: String {
         guard !item.isSecret, item.kind == .color, let t = item.text, let c = Color(hex: t),
               let ns = NSColor(c).usingColorSpace(.sRGB) else { return item.detail }
         return "sRGB \(Int((ns.redComponent * 255).rounded())) · \(Int((ns.greenComponent * 255).rounded())) · \(Int((ns.blueComponent * 255).rounded()))"
     }
 
-    @ViewBuilder var footer: some View {
-        HStack {
-            Spacer(minLength: 0)
+    /// One muted line: type glyph, (name,) age, source app icon; detail or the quick-paste badge on the right.
+    var footer: some View {
+        HStack(spacing: 5) {
+            Image(systemName: item.isSecret ? "lock.fill" : item.kind.glyph).font(.system(size: 11))
+            if let name = item.customTitle { Text(name).fontWeight(.semibold).lineLimit(1) }
+            Text(Relative.string(from: item.createdAt)).lineLimit(1)
+            if let b = item.sourceBundleID, let icon = AppInfo.icon(b) {
+                Image(nsImage: icon).resizable().frame(width: 15, height: 15).accessibilityHidden(true)
+            }
+            if item.pinboard != nil { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(boardColor ?? Palette.glassLabel2) }
+            Spacer(minLength: 4)
             if let n = number {
-                // While the modifier is held the badge takes the detail's place; ink reads on every card kind.
                 Text("\(quickSymbol)\(n)").font(.caption2.monospaced().weight(.semibold)).foregroundStyle(Palette.inkOn)
                     .padding(.horizontal, 6).padding(.vertical, 2).background(Palette.ink, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             } else {
-                // Over images and colours: black 55% pill, so white text stays above 4.5:1 even on a white image.
-                Text(detail).font(.subheadline).foregroundStyle(fullBleed ? Color.white : Color.secondary).lineLimit(1)
-                    .padding(.horizontal, fullBleed ? 8 : 0).padding(.vertical, fullBleed ? 2 : 0)
-                    .background { if fullBleed { Capsule().fill(.black.opacity(increased ? 0.7 : 0.55)) } }
+                Text(item.isSecret ? "Hidden" : detail).lineLimit(1)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10).padding(.bottom, 9)
+        .font(.caption).foregroundStyle(Palette.glassLabel2)
+        .padding(.horizontal, 10).frame(height: 28)
+        .background(Color.primary.opacity(0.05))
     }
 
     @ViewBuilder var content: some View {
         if item.isSecret {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "lock.fill").font(.title2)
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "lock.fill").font(.title3)
                 Text("••••••••••").foregroundStyle(.secondary)
-            }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Spacer(minLength: 0)
+            }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if item.kind == .color, let t = item.text, let c = Color(hex: t) {
-            c.overlay(alignment: .center) { Text(t).font(.callout.monospaced()).padding(.horizontal, 8).padding(.vertical, 3).background(.thinMaterial, in: Capsule()).padding(.bottom, 24) }
+            c.overlay(alignment: .center) { Text(t).font(.callout.monospaced()).padding(.horizontal, 8).padding(.vertical, 3).background(.thinMaterial, in: Capsule()) }
         } else if item.kind == .image, let d = item.data, let img = NSImage(data: d) {
             Checkerboard().overlay { Image(nsImage: img).resizable().scaledToFit() }.clipped()
         } else if item.kind == .file, let thumb {
-            Checkerboard().overlay { Image(nsImage: thumb).resizable().scaledToFit().padding(10) }.clipped()
+            Checkerboard().overlay { Image(nsImage: thumb).resizable().scaledToFit().padding(6) }.clipped()
         } else if item.kind == .file {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "doc.fill").font(.title2).foregroundStyle(.secondary)
-                Text(item.fileNames.joined(separator: "\n")).font(.callout).lineLimit(5)
-            }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "doc.fill").font(.title3).foregroundStyle(.secondary)
+                Text(item.fileNames.joined(separator: "\n")).font(.callout).lineLimit(4)
+                Spacer(minLength: 0)
+            }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if item.kind == .link {
-            VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 8) {
                 if let d = item.extras?["linkImage"], let img = NSImage(data: d) {
-                    Image(nsImage: img).resizable().scaledToFill().frame(height: 96).frame(maxWidth: .infinity).clipped()
+                    Image(nsImage: img).resizable().scaledToFill().frame(width: 64, height: 64).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                if let t = item.extras?["linkTitle"].flatMap({ String(data: $0, encoding: .utf8) }) {
-                    Text(t).font(.callout.weight(.semibold)).foregroundStyle(Palette.brandInk).lineLimit(item.extras?["linkImage"] == nil ? 3 : 2)
-                    Text(item.text ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(item.extras?["linkImage"] == nil ? 2 : 1)
-                } else {
-                    Image(systemName: "link").foregroundStyle(Palette.accent)
-                    Text(item.text ?? item.title).font(.callout).lineLimit(5)
+                VStack(alignment: .leading, spacing: 3) {
+                    if let t = item.extras?["linkTitle"].flatMap({ String(data: $0, encoding: .utf8) }) {
+                        Text(t).font(.callout.weight(.semibold)).foregroundStyle(Palette.brandInk).lineLimit(2)
+                        Text(item.text ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        Text(item.text ?? item.title).font(.callout).foregroundStyle(Palette.brandInk).lineLimit(4)
+                    }
                 }
-            }.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Spacer(minLength: 0)
+            }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if let styled = RichText.attributed(item) {
             Text(styled).lineSpacing(1)
-                .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.62), .init(color: .clear, location: 0.86)], startPoint: .top, endPoint: .bottom))
+                .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         } else {
-            Text(item.text ?? item.title).font(.system(size: 14)).lineSpacing(1)
-                .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.62), .init(color: .clear, location: 0.86)], startPoint: .top, endPoint: .bottom))
+            Text(item.text ?? item.title).font(.system(size: 13)).lineSpacing(1)
+                .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         }
     }
 }
@@ -800,11 +799,10 @@ enum Relative {
     }
 }
 
-/// App names, icons and header colours (the average colour of the app's icon) for source-app badges.
+/// App names and icons for the source-app glyph on each card.
 @MainActor
 enum AppInfo {
     private static var icons: [String: NSImage?] = [:]
-    private static var colors: [String: Color] = [:]
     static func url(_ bundleID: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
     static func name(_ bundleID: String) -> String {
         guard let u = url(bundleID) else { return bundleID }
@@ -815,44 +813,6 @@ enum AppInfo {
         let img = url(bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
         icons[bundleID] = img
         return img
-    }
-
-    /// Average of the icon's saturated, mid-brightness pixels; neutral grey when there is no icon or it is colourless.
-    static func color(_ bundleID: String?) -> Color {
-        guard let id = bundleID else { return Color(white: 0.45) }
-        if let c = colors[id] { return c }
-        let c = icon(id).flatMap(dominant) ?? Color(white: 0.45)
-        colors[id] = c
-        return c
-    }
-
-    static func dominant(_ image: NSImage) -> Color? {
-        let n = 16
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                         isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
-        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ctx
-        image.draw(in: NSRect(x: 0, y: 0, width: n, height: n)); NSGraphicsContext.restoreGraphicsState()
-        var r = 0.0, g = 0.0, b = 0.0, w = 0.0
-        for y in 0..<n { for x in 0..<n {
-            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.8 else { continue }
-            let mx = max(c.redComponent, c.greenComponent, c.blueComponent), mn = min(c.redComponent, c.greenComponent, c.blueComponent)
-            let sat = mx == 0 ? 0 : (mx - mn) / mx
-            guard sat > 0.25, mx > 0.25, mx < 0.99 || sat > 0.5 else { continue }
-            let weight = Double(sat)
-            r += Double(c.redComponent) * weight; g += Double(c.greenComponent) * weight; b += Double(c.blueComponent) * weight; w += weight
-        } }
-        guard w > 0 else { return nil }
-        // Darken a little so white header text stays readable on bright icons.
-        return Color(.sRGB, red: r / w * 0.82, green: g / w * 0.82, blue: b / w * 0.82)
-    }
-
-    /// White or near-black, whichever reads better on the header colour.
-    static func ink(on c: Color) -> Color {
-        let ns = NSColor(c).usingColorSpace(.sRGB) ?? .gray
-        let L = Contrast.luminance(red: ns.redComponent, green: ns.greenComponent, blue: ns.blueComponent)
-        let white = 1.05 / (L + 0.05), black = (L + 0.05) / 0.0575
-        return white >= black ? .white : Color(red: 0.07, green: 0.07, blue: 0.07)
     }
 }
 
@@ -867,10 +827,10 @@ extension Color {
     }
 }
 
-/// The shelf floats over other apps, so it needs its own backdrop: system Liquid Glass, with a material before macOS 26.
+/// The panel floats over other apps, so it needs its own backdrop: system Liquid Glass, with a material before macOS 26.
 struct ShelfBackdrop: View {
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         if #available(macOS 26, *) {
             Color.clear.glassEffect(.regular, in: shape)
         } else {

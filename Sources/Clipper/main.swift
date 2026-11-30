@@ -912,25 +912,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return accepted
     }
 
-    /// A mouse wheel only scrolls vertically; turn it sideways so it moves along the row of clips.
-    func installWheelScrolling() {
-        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-            guard let self, let panel, panel.isVisible, e.window === panel,
-                  !e.hasPreciseScrollingDeltas, abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX),
-                  let cg = e.cgEvent?.copy() else { return e }
-            cg.setDoubleValueField(.scrollWheelEventDeltaAxis2, value: cg.getDoubleValueField(.scrollWheelEventDeltaAxis1))
-            cg.setDoubleValueField(.scrollWheelEventDeltaAxis1, value: 0)
-            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: cg.getDoubleValueField(.scrollWheelEventPointDeltaAxis1))
-            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: 0)
-            cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: cg.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))
-            cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
-            return NSEvent(cgEvent: cg) ?? e
-        }
-    }
+    /// The grid scrolls vertically, so a mouse wheel needs no translation.
+    func installWheelScrolling() {}
 
     @objc func toggle() {
         if panel == nil {
-            let p = ShelfPanel(contentRect: NSRect(x: 0, y: 0, width: 900, height: ShelfView.height),
+            let p = ShelfPanel(contentRect: NSRect(x: 0, y: 0, width: ShelfView.panelSize.width, height: ShelfView.panelSize.height),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isFloatingPanel = true; p.hasShadow = false
             p.backgroundColor = .clear; p.isOpaque = false
@@ -954,14 +941,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             && !PickRanker(log: model.log).rank(store.all, for: model.targetApp, limit: 1).isEmpty
         model.board = nil; model.selection = 0; model.query = ""
         model.refresh(); model.focusTick += 1
-        // The shelf rises from the bottom edge of the screen the pointer is on, full width with a small margin.
+        // The panel drops from the menu-bar icon when it is visible on the pointer's screen, otherwise it is centred
+        // in the upper part of that screen. Either way it stays inside the visible frame.
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         if let v = screen?.visibleFrame, let p = panel {
-            let inset: CGFloat = 8, h: CGFloat = ShelfView.height
-            let end = NSRect(x: v.minX + inset, y: v.minY + inset, width: v.width - inset * 2, height: h)
+            let inset: CGFloat = 8
+            let size = ShelfView.panelSize
+            let h = min(size.height, v.height - inset * 2)
+            var x = v.midX - size.width / 2
+            if let b = statusItem?.button, let w = b.window, w.isVisible, w.screen == screen {
+                x = w.convertToScreen(b.convert(b.bounds, to: nil)).midX - size.width / 2
+            }
+            x = min(max(x, v.minX + inset), v.maxX - size.width - inset)
+            let y = max(v.minY + inset, v.maxY - inset - h - (statusItem?.button?.window?.screen == screen ? 0 : v.height * 0.12))
+            let end = NSRect(x: x, y: y, width: size.width, height: h)
             let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            p.setFrame(reduce ? end : end.offsetBy(dx: 0, dy: -(h + inset)), display: false)
+            p.setFrame(reduce ? end : end.offsetBy(dx: 0, dy: 14), display: false)
             p.alphaValue = reduce ? 0 : 1
             bringClipperForward(); p.makeKeyAndOrderFront(nil)
             NSAnimationContext.runAnimationGroup { c in
