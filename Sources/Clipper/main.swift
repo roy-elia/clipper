@@ -747,7 +747,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Hide the shelf, put the clip on the pasteboard, then ⌘V into whatever app is still frontmost.
     func pick(_ item: ClipItem, plain: Bool = false) {
-        PasteInjector.diag("pick: \(item.kind.rawValue) \"\(item.title.prefix(20))\" previousApp=\((panel as? ShelfPanel)?.previousApp?.bundleIdentifier ?? "nil")")
+        PasteInjector.diag("pick: \(item.kind.rawValue) previousApp=\((panel as? ShelfPanel)?.previousApp?.bundleIdentifier ?? "nil")")
         if let target = (panel as? ShelfPanel)?.previousApp?.bundleIdentifier ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
            target != Bundle.main.bundleIdentifier {
             model.log.record(.init(itemID: item.id, kind: item.kind, targetApp: target)); model.log.save(App.logURL)
