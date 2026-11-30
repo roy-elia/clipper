@@ -19,6 +19,7 @@ Clipper is clipboard history for macOS: a menu-bar app with pinboards, Paste Sta
 | Need | File | Read when |
 |---|---|---|
 | Where files go, sources of truth | `docs/INDEX.md` | Placing or finding any file |
+| Architecture | `docs/architecture.md` | Changing structure or tracing how parts connect |
 | Run commands, MCP setup | `README.md` | Building, running, or touching the MCP server |
 | Package layout | `Package.swift` | Adding a target or dependency |
 

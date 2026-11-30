@@ -1,7 +1,7 @@
 ---
 owner: roy-elia
 status: active
-last_updated: 2026-11-24
+last_updated: 2026-11-30
 source_of_truth: local
 tags: [index]
 ---
@@ -13,6 +13,7 @@ Purpose: shared, durable context for clipper. Read this before placing or findin
 |---|---|---|---|
 | `README.md` (repo root) | Build, test and run commands; MCP setup | Building or integrating | roy-elia |
 | `docs/decisions/2026-10-28-no-strokes-on-glass.md` | How the "no strokes on glass" design rule is read | Auditing or changing shelf glass styling | roy-elia |
+| `docs/architecture.md` | Components, data flow, state and invariants | Changing structure or tracing how parts connect | roy-elia |
 
 ## Where does X go
 | I am producing | Put it in | Owning skill | Tracked |
