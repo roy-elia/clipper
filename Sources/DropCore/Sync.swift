@@ -21,12 +21,12 @@ public struct SyncState: Codable, Sendable, Equatable {
     public init() {}
 }
 
-/// Last-writer-wins sync of a HistoryStore. Secrets and oversized clips never leave the device.
+/// Last-writer-wins sync of a HistoryStore. Secrets, clips awaiting the secret check and oversized clips never leave the device.
 public enum SyncCoordinator {
     public static let maxClipBytes = 5_000_000
 
     public static func syncable(_ i: ClipItem) -> Bool {
-        !i.isSecret && (i.data?.count ?? 0) + (i.extras?.values.reduce(0) { $0 + $1.count } ?? 0) <= maxClipBytes
+        !i.isWithheld && (i.data?.count ?? 0) + (i.extras?.values.reduce(0) { $0 + $1.count } ?? 0) <= maxClipBytes
     }
 
     @discardableResult

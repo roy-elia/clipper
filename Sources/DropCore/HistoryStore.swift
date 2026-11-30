@@ -190,8 +190,22 @@ public final class HistoryStore: @unchecked Sendable {
         }
     }
 
+    /// The user's (or the model's) decision; either way the clip is no longer awaiting the secret check.
     public func markSecret(_ id: UUID, _ on: Bool = true, byModel: Bool = false) {
-        lock.withLock { if let i = items.firstIndex(where: { $0.id == id }) { items[i].sensitive = on ? true : nil; items[i].modelFlagged = on && byModel ? true : nil; items[i].modifiedAt = Date(); persist() } }
+        lock.withLock { if let i = items.firstIndex(where: { $0.id == id }) { items[i].sensitive = on ? true : nil; items[i].modelFlagged = on && byModel ? true : nil; items[i].awaitingCheck = nil; items[i].modifiedAt = Date(); persist() } }
+    }
+
+    /// Applies the on-device check's verdict to a held clip. true hides it as a secret; false releases it (its change
+    /// time moves, so the next sync pushes it); nil (model unavailable, failed or timed out) keeps it withheld.
+    @discardableResult
+    public func resolveCheck(_ id: UUID, verdict: Bool?) -> ClipItem? {
+        lock.withLock {
+            guard let i = items.firstIndex(where: { $0.id == id }), items[i].awaitingCheck == true else { return nil }
+            guard let verdict else { return items[i] }
+            if verdict { items[i].sensitive = true; items[i].modelFlagged = true }
+            items[i].awaitingCheck = nil; items[i].modifiedAt = Date(); persist()
+            return items[i]
+        }
     }
 
     /// Deletes secret clips older than `ttl` seconds unless they are pinned. Returns how many were removed.

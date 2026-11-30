@@ -130,7 +130,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.onChange = { [weak self] in
             guard let self else { return }
             askModelAboutLatest()
-            if PasteInjector.verbose, let l = store.all.first { PasteInjector.diag("capture: \(l.kind.rawValue) from \(l.sourceBundleID ?? "?") \(l.isSecret ? "secret" : "\(l.title.count) chars")") }
+            if PasteInjector.verbose, let l = store.all.first { PasteInjector.diag(DiagLine.capture(l)) }
+            // Each outbound path skips clips that are secret or still awaiting the model's verdict (isWithheld);
+            // a held clip is published by askModelAboutLatest once the model clears it.
             fetchLinkTitleForLatest()
             advertiseHandoff()
             if let latest = store.all.first {
@@ -196,6 +198,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.syncNow() } }
         DispatchQueue.main.async { [weak self] in self?.offerMoveToApplications(); self?.showFirstRunWindows() }
         monitor.start()
+        // Clips still held when Clipper last quit get asked again; until then they stay withheld.
+        if model.settings.smartModel { for i in store.all.filter({ $0.awaitingCheck == true }).prefix(20) { checkHeld(i) } }
         applySpotlight()
         PasteInjector.diag("launch: pid \(ProcessInfo.processInfo.processIdentifier) trusted=\(PasteInjector.trusted) postEventAccess=\(CGPreflightPostEventAccess())")
     }
@@ -260,6 +264,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func makeRules() -> CaptureRules {
         var r = CaptureRules(ignoredBundleIDs: Set(model.settings.ignoredBundleIDs))
         r.ignoreConfidential = model.settings.ignoreConfidential; r.ignoreTransient = model.settings.ignoreTransient
+        r.holdAmbiguous = model.settings.smartModel
         return r
     }
 
@@ -568,15 +573,32 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Unclear short tokens go to the on-device model; a "secret" verdict hides the clip like a rule match would.
+    /// Unclear short tokens are captured withheld (CaptureRules.holdAmbiguous) and go to the on-device model.
+    /// "secret" hides the clip like a rule match would; "ordinary" releases it to sync, Handoff, Spotlight and the
+    /// rest; no answer within SecretGate.defaultTimeout (or a model error) keeps it withheld: fail closed.
     func askModelAboutLatest() {
-        guard model.settings.smartModel, let item = store.all.first, !item.isSecret, let text = item.text,
-              SecretDetector.isAmbiguous(text) else { return }
+        guard let item = store.all.first, item.awaitingCheck == true else { return }
+        checkHeld(item)
+    }
+
+    func checkHeld(_ item: ClipItem) {
+        guard let text = item.text else { return }
+        let id = item.id
         Task { @MainActor in
-            if await SmartClassifier.looksSecret(text) == true {
-                store.markSecret(item.id, byModel: true); PasteInjector.diag("model: marked a clip as secret"); model.refresh()
-            }
+            let verdict = await SecretGate.verdict { await SmartClassifier.looksSecret(text) }
+            guard store.resolveCheck(id, verdict: verdict) != nil else { return }
+            PasteInjector.diag(verdict == true ? "model: marked a clip as secret" : verdict == false ? "model: cleared a held clip" : "model: no verdict, clip stays withheld")
+            model.refresh()
+            if verdict == false { publishOutbound() }
         }
+    }
+
+    /// The paths that send the newest clips off this Mac. Each one skips withheld clips itself.
+    func publishOutbound() {
+        fetchLinkTitleForLatest()
+        advertiseHandoff()
+        if model.settings.iCloudSync { syncNow() }
+        if model.settings.spotlightEnabled { applySpotlight() }
     }
 
     /// Applies the "keep history" setting: unpinned clips older than the chosen span are deleted.
@@ -587,7 +609,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Opt-in: reads the page title of a newly copied public link so its card can show it.
     func fetchLinkTitleForLatest() {
-        guard model.settings.linkPreviews, let item = store.all.first, item.kind == .link, !item.isSecret,
+        guard model.settings.linkPreviews, let item = store.all.first, item.kind == .link, !item.isWithheld,
               item.extras?["linkTitle"] == nil, let text = item.text, let url = LinkPreview.fetchable(text) else { return }
         let cfg = URLSessionConfiguration.ephemeral; cfg.timeoutIntervalForRequest = 6; cfg.httpCookieStorage = nil
         var req = URLRequest(url: url); req.setValue("text/html", forHTTPHeaderField: "Accept")
@@ -609,7 +631,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Handoff: the newest non-secret text clip is offered to other devices signed in to the same iCloud account.
     func advertiseHandoff() {
-        guard let item = store.all.first(where: { !$0.isSecret }), let text = item.text, item.kind == .text || item.kind == .link else { return }
+        guard let item = store.all.first(where: { !$0.isWithheld }), let text = item.text, item.kind == .text || item.kind == .link else { return }
         let a = NSUserActivity(activityType: "com.royelia.clipper.activity")
         a.title = "Latest clip"; a.isEligibleForHandoff = true
         a.userInfo = ["text": String(text.prefix(2000))]
@@ -747,7 +769,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Hide the shelf, put the clip on the pasteboard, then ⌘V into whatever app is still frontmost.
     func pick(_ item: ClipItem, plain: Bool = false) {
-        PasteInjector.diag("pick: \(item.kind.rawValue) previousApp=\((panel as? ShelfPanel)?.previousApp?.bundleIdentifier ?? "nil")")
+        PasteInjector.diag(DiagLine.pick(item, previousApp: (panel as? ShelfPanel)?.previousApp?.bundleIdentifier))
         if let target = (panel as? ShelfPanel)?.previousApp?.bundleIdentifier ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
            target != Bundle.main.bundleIdentifier {
             model.log.record(.init(itemID: item.id, kind: item.kind, targetApp: target)); model.log.save(App.logURL)
