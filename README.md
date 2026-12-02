@@ -8,6 +8,8 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
 
 ## Screenshots
 
+<a href="https://roy-elia.github.io/?demo=clipper"><img src="docs/screenshots/demo.gif" alt="Clipper demo: the clipboard panel's cards, with clips dragged out of the panel and onto a pinboard" width="640"></a>
+
 <img src="docs/screenshots/panel.png" alt="The clipboard panel: search field, pinboard segmented control and a two-column grid of cards with a hidden secret, rich text, files, an image and code" width="50%">
 
 <p>
@@ -15,7 +17,7 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
   <img src="docs/screenshots/ai-tools.png" alt="AI Tools settings with the local MCP address" width="52%">
 </p>
 
-Rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
+The animation is the recording from the portfolio demo; click it to try the demo. The stills are rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
 
 ## Features
 
