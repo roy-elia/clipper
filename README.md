@@ -4,7 +4,7 @@
 
 A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP server, written in Swift 6.
 
-**[Try the demo](https://roy-elia.github.io/?demo=clipper)** · Simulated, runs in the browser; the app itself needs macOS. More projects: [roy-elia.github.io](https://roy-elia.github.io)
+**[▶ Try the live demo](https://roy-elia.github.io/?demo=clipper)** (a simulation that runs in the browser, no Mac needed; the app itself needs macOS) · More projects: [roy-elia.github.io](https://roy-elia.github.io)
 
 ## At a glance
 
