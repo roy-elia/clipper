@@ -6,6 +6,16 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
 
 **[Try the demo](https://roy-elia.github.io/?demo=clipper)** · Simulated, runs in the browser; the app itself needs macOS. More projects: [roy-elia.github.io](https://roy-elia.github.io)
 
+## At a glance
+
+| | |
+|---|---|
+| **What it is** | A Mac clipboard manager: searchable clipboard history, pinboards, a queue for pasting clips in order, and a local server that lets AI tools search your clips |
+| **Why it is interesting** | It is built around privacy: clips that look like passwords or API keys are flagged and kept away from AI tools and sync, and the AI server only answers this Mac, with a token |
+| **Built with** | Swift 6, AppKit and SwiftUI, Model Context Protocol (MCP), CloudKit sync, Apple's FoundationModels |
+| **Quality** | 102 automated tests, run in CI on every pull request and on `main`, plus a headless end-to-end self-test |
+| **See it** | [Live demo](https://roy-elia.github.io/?demo=clipper) (in the browser, no Mac needed) · [Screenshots](#screenshots) · [Build and run](#build-run-and-test) |
+
 ## Screenshots
 
 <a href="https://roy-elia.github.io/?demo=clipper"><img src="docs/screenshots/demo.gif" alt="Clipper demo: the clipboard panel's cards, with clips dragged out of the panel and onto a pinboard" width="640"></a>
@@ -83,7 +93,7 @@ through the `SyncTransport` protocol (`push` and `pull(since:)`), which keeps Cl
 
 ```sh
 swift build && .build/debug/Clipper          # menu-bar app, ⇧⌘V opens the panel
-scripts/test.sh                              # unit tests (fails if none ran); 95 tests at last run
+scripts/test.sh                              # unit tests (fails if none ran); 102 tests at last run
 .build/debug/Clipper --selftest              # headless end-to-end checks
 .build/debug/Clipper --snapshot <dir>        # renders every screen to PNG
 ```
