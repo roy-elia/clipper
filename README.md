@@ -4,7 +4,7 @@
 
 A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP server, written in Swift 6.
 
-**[▶ Try the live demo](https://roy-elia.github.io/?demo=clipper)** (a simulation that runs in the browser, no Mac needed; the app itself needs macOS) · More projects: [roy-elia.github.io](https://roy-elia.github.io)
+**[▶ Try the live demo](https://roy-elia.github.io/?demo=clipper)** (a simulation that runs in the browser, no Mac needed; the app itself needs macOS) · [Demo walkthrough](#live-demo) · More projects: [roy-elia.github.io](https://roy-elia.github.io)
 
 ## At a glance
 
@@ -28,6 +28,18 @@ A macOS menu-bar clipboard manager with pinboards, a Paste Stack and a local MCP
 </p>
 
 The animation is the recording from the portfolio demo; click it to try the demo. The stills are rendered by the app itself with `.build/debug/Clipper --snapshot <dir>`.
+
+## Live demo
+
+**[Open the demo](https://roy-elia.github.io/?demo=clipper)**. It runs in the browser, so you don't need a Mac. It is an interactive recreation of Clipper, modelled on the Swift app, and the row of steps under the laptop guides you through it.
+
+1. **Copy and paste.** Click **Copy** next to "Ship the sticky cart today". Open Clipper's shelf with ⇧⌘V (or the clip icon in the menu bar) and click the card: it pastes after "Title:" in Paste here.txt. Do the same with the link and the colour.
+2. **Copy a secret.** Copy the API key on the last line. Clipper spots it as you copy: on the shelf it becomes a locked card, masked ••••.
+3. **Organise.** Click **+** on the shelf to make a pinboard and drag a card onto its tab. Right-click cards › **Add to Paste Stack**, close the shelf, then press ⇧⌘C to paste them one at a time, in order.
+4. **Ask Claude.** Pick a question in the panel on the right, such as "What did I copy last?". Claude reads your clips through Clipper's MCP server and never gets the secret. Claude's side is scripted; the answers are built from the clips on screen.
+5. **Watch the real app.** Click **Watch the real app** for a screen recording of Clipper on a Mac, in chapters: copy, open the shelf, the card for each kind of clip, pinboards and the Paste Stack.
+
+If Clipper is installed on your Mac, it catches ⇧⌘V before the browser does; use ⌃⇧V in the demo instead.
 
 ## Features
 
